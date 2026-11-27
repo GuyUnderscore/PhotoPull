@@ -213,6 +213,10 @@ sealed class MainForm : Form
             items = JsonSerializer.Deserialize<List<Item>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
         }
 
+        // Half-written files from an earlier run that was stopped or crashed.
+        foreach (var leftover in Directory.EnumerateFiles(dest, "*.part", SearchOption.AllDirectories))
+            try { File.Delete(leftover); } catch { }
+
         var manifestPath = Path.Combine(dest, ManifestName);
         var done = File.Exists(manifestPath) ? new HashSet<string>(File.ReadAllLines(manifestPath)) : new HashSet<string>();
         var todo = items.Where(i => !done.Contains(Key(i))).ToList();
@@ -260,6 +264,13 @@ sealed class MainForm : Form
                             if (attempt >= 2) { Interlocked.Increment(ref failed); Log($"Failed {item.Name}: {e.Message}"); break; }
                             Thread.Sleep(1000);
                         }
+                        catch (Exception e)
+                        {
+                            if (e is not SaveException) { tunnel?.Dispose(); tunnel = null; }   // stream may be mid-file
+                            Interlocked.Increment(ref failed);
+                            Log($"Failed {item.Name}: {e.Message}");
+                            break;
+                        }
                     }
                     int n = copied + failed;
                     Ui(() =>
@@ -290,14 +301,37 @@ sealed class MainForm : Form
         var when = DateTimeOffset.FromUnixTimeSeconds(item.Date).LocalDateTime;
         var dir = Path.Combine(dest, when.ToString("yyyy-MM"));
         Directory.CreateDirectory(dir);
-        var path = UniquePath(dir, Safe(item.Name), item.Size);
-        if (path == null) return null;   // same file is already there
+        // Several workers save at once and iPhones reuse names (IMG_0001.HEIC), so claim the name under a lock.
+        string? path;
+        lock (Reserved)
+        {
+            path = UniquePath(dir, FileName(item, when), item.Size);
+            if (path == null) return null;   // same file is already there
+            Reserved.Add(path);
+        }
+        try { return Save(s, item, path, when, ref bytes); }
+        finally { lock (Reserved) Reserved.Remove(path); }
+    }
+
+    static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase);
+
+    /// Some library items have no file name; saving those as "" would target the month folder itself.
+    static string FileName(Item item, DateTime when)
+    {
+        var name = Safe(item.Name ?? "").Trim().TrimEnd('.', ' ');
+        if (Path.GetFileNameWithoutExtension(name).Length == 0)
+            name = $"IMG_{when:yyyyMMdd_HHmmss}_{item.R}{Path.GetExtension(name)}";
+        return name;
+    }
+
+    static string? Save(NetworkStream s, Item item, string path, DateTime when, ref long bytes)
+    {
         var part = path + ".part";
 
-        s.Write(Encoding.UTF8.GetBytes($"GET\t{item.Id}\t{item.R}\n"));
         var buffer = new byte[1 << 20];
         using (var file = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
         {
+            s.Write(Encoding.UTF8.GetBytes($"GET\t{item.Id}\t{item.R}\n"));   // only once the file is open
             while (true)
             {
                 uint n = ReadU32(s);
@@ -321,7 +355,13 @@ sealed class MainForm : Form
                 }
             }
         }
-        File.Move(part, path, overwrite: true);
+        // Antivirus or the search indexer can hold a brand-new file for a moment; wait and retry.
+        for (int attempt = 0; ; attempt++)
+        {
+            try { File.Move(part, path, overwrite: false); break; }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 10) { Thread.Sleep(300); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new SaveException($"couldn't save ({e.Message})"); }
+        }
         try { File.SetCreationTime(path, when); File.SetLastWriteTime(path, when); } catch { }
         return null;
     }
@@ -334,6 +374,7 @@ sealed class MainForm : Form
         for (int i = 0; ; i++)
         {
             var path = Path.Combine(dir, i == 0 ? name : $"{stem} ({i}){ext}");
+            if (Reserved.Contains(path)) continue;
             if (!File.Exists(path)) return path;
             if (size > 0 && new FileInfo(path).Length == size) return null;
         }
@@ -381,3 +422,6 @@ sealed class DarkBar : Control
         if (w > 0) e.Graphics.FillRectangle(fill, 0, 0, w, Height);
     }
 }
+
+/// A file problem on the PC (not the cable), so the worker shouldn't reconnect.
+sealed class SaveException(string message) : Exception(message);

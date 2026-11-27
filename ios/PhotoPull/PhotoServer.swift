@@ -1,6 +1,7 @@
 import Foundation
 import Photos
 import Darwin
+import UniformTypeIdentifiers
 
 /// Serves the photo library to the PC over the USB cable.
 ///
@@ -154,6 +155,13 @@ final class PhotoServer: ObservableObject {
                 var name = r.originalFilename
                 if Self.edited.contains(r.type) {
                     name = stem + "_edited." + (r.originalFilename as NSString).pathExtension
+                }
+                // Some items have no file name or extension; build one so the PC can save and open it.
+                let ext = (name as NSString).pathExtension
+                if ext.isEmpty || (name as NSString).deletingPathExtension.isEmpty {
+                    let guessed = UTType(r.uniformTypeIdentifier)?.preferredFilenameExtension ?? "dat"
+                    let base = (name as NSString).deletingPathExtension
+                    name = (base.isEmpty ? "IMG_\(date)_\(i)" : base) + "." + (ext.isEmpty ? guessed : ext)
                 }
                 var size: Int64 = 0
                 if r.responds(to: Selector(("fileSize"))), let n = r.value(forKey: "fileSize") as? NSNumber {
