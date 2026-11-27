@@ -15,25 +15,54 @@ struct ContentView: View {
     @EnvironmentObject var server: PhotoServer
     @Environment(\.scenePhase) private var phase
 
+    private var sending: Bool { server.running && !server.currentFile.isEmpty }
+
+    private var icon: String {
+        if !server.running { return "pause.circle" }
+        return sending ? "arrow.up.circle.fill" : "cable.connector"
+    }
+
+    private var tint: Color {
+        if !server.running { return .secondary }
+        return sending ? .green : .blue
+    }
+
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             Text("PhotoPull").font(.largeTitle.bold())
 
-            Text(server.status)
+            Image(systemName: icon)
+                .font(.system(size: 72))
+                .foregroundStyle(tint)
+                .symbolEffect(.pulse, isActive: sending)
+                .frame(height: 100)
+
+            Text(sending ? "Sending to your PC…" : server.status)
+                .font(.headline)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
 
-            if server.libraryCount >= 0 {
-                Text("\(server.libraryCount) items in your library")
+            VStack(spacing: 8) {
+                if server.libraryCount >= 0 {
+                    row("Library", "\(server.libraryCount) items")
+                }
+                row("Sent", "\(server.sentFiles) files")
+                row("Data", ByteCountFormatter.string(fromByteCount: server.sentBytes, countStyle: .file))
+                if !server.currentFile.isEmpty {
+                    row("Now", server.currentFile)
+                }
             }
-
-            Text("Sent \(server.sentFiles) files (\(ByteCountFormatter.string(fromByteCount: server.sentBytes, countStyle: .file)))")
-                .monospacedDigit()
+            .padding()
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
 
             if !server.running {
-                Button("Start") { server.start() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                Button {
+                    server.start()
+                } label: {
+                    Text("Start").font(.title3.bold()).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
             }
 
             Spacer()
@@ -48,6 +77,14 @@ struct ContentView: View {
         .onChange(of: phase) { _, newPhase in
             // iOS can close the listening socket while the app is in the background; reopen it on return.
             if newPhase == .active { server.restartIfNeeded() }
+        }
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).monospacedDigit().lineLimit(1).truncationMode(.middle)
         }
     }
 }

@@ -19,6 +19,8 @@ final class PhotoServer: ObservableObject {
     @Published var libraryCount = -1
     @Published var sentFiles = 0
     @Published var sentBytes: Int64 = 0
+    @Published var connections = 0
+    @Published var currentFile = ""
 
     private var started = false
     private var listenFD: Int32 = -1
@@ -113,8 +115,14 @@ final class PhotoServer: ObservableObject {
     // MARK: - Connection handling
 
     private func serve(_ c: Int32) {
-        defer { close(c) }
-        DispatchQueue.main.async { if self.running { self.status = "PC connected. Sending…" } }
+        DispatchQueue.main.async { self.connections += 1 }
+        defer {
+            close(c)
+            DispatchQueue.main.async {
+                self.connections -= 1
+                if self.connections == 0 { self.currentFile = "" }
+            }
+        }
         while let line = readLine(c) {
             if line == "LIST" {
                 guard sendList(c) else { return }
@@ -168,6 +176,9 @@ final class PhotoServer: ObservableObject {
         guard let asset else { return sendError(c, "Photo no longer exists") }
         let resources = PHAssetResource.assetResources(for: asset)
         guard index >= 0, index < resources.count else { return sendError(c, "File no longer exists") }
+
+        let name = resources[index].originalFilename
+        DispatchQueue.main.async { self.currentFile = name }
 
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = false   // straight from the phone's storage, never iCloud

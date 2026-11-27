@@ -28,6 +28,8 @@ sealed class MainForm : Form
     readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Top, Height = 40, Font = new Font("Segoe UI", 12f, FontStyle.Bold), Padding = new Padding(0, 8, 0, 0) };
     readonly TextBox _folder = new() { Dock = DockStyle.Fill };
     readonly Button _browse = new() { Text = "Choose folder…", Dock = DockStyle.Right, Width = 130 };
+    readonly Button _open = new() { Text = "Open folder", Dock = DockStyle.Right, Width = 110 };
+    static readonly string PrefsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhotoPull", "folder.txt");
     readonly Button _go = new() { Text = "Transfer all", Dock = DockStyle.Top, Height = 44, Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
     readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 24 };
     readonly Label _progress = new() { AutoSize = false, Dock = DockStyle.Top, Height = 28 };
@@ -45,9 +47,11 @@ sealed class MainForm : Form
         Padding = new Padding(12);
 
         _folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "iPhone");
+        try { if (File.Exists(PrefsFile)) _folder.Text = File.ReadAllText(PrefsFile).Trim(); } catch { }
         var folderRow = new Panel { Dock = DockStyle.Top, Height = 30 };
         folderRow.Controls.Add(_folder);
         folderRow.Controls.Add(_browse);
+        folderRow.Controls.Add(_open);
         var folderLabel = new Label { Text = "Save photos to:", Dock = DockStyle.Top, Height = 22 };
         var gap1 = new Panel { Dock = DockStyle.Top, Height = 10 };
         var gap2 = new Panel { Dock = DockStyle.Top, Height = 10 };
@@ -67,6 +71,12 @@ sealed class MainForm : Form
         {
             using var dlg = new FolderBrowserDialog { SelectedPath = _folder.Text, UseDescriptionForTitle = true, Description = "Where should the photos go?" };
             if (dlg.ShowDialog(this) == DialogResult.OK) _folder.Text = dlg.SelectedPath;
+        };
+        _open.Click += (_, _) =>
+        {
+            var dir = _folder.Text.Trim();
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
         };
         _go.Click += (_, _) =>
         {
@@ -100,7 +110,8 @@ sealed class MainForm : Form
         {
             text = "Apple's device service isn't running. Install Apple Devices or iTunes, then reopen this app.";
         }
-        if (!_busy) Ui(() => _status.Text = text);
+        var color = text.Contains('✔') ? Color.ForestGreen : text.StartsWith("iPhone found") ? Color.DarkOrange : Color.Firebrick;
+        if (!_busy) Ui(() => { _status.Text = text; _status.ForeColor = color; });
     }
 
     // ---------- transfer ----------
@@ -109,7 +120,9 @@ sealed class MainForm : Form
     {
         var dest = _folder.Text.Trim();
         if (dest.Length == 0) { MessageBox.Show(this, "Choose a folder first."); return; }
+        try { Directory.CreateDirectory(Path.GetDirectoryName(PrefsFile)!); File.WriteAllText(PrefsFile, dest); } catch { }
         _busy = true; _cancel = false;
+        _status.ForeColor = Color.RoyalBlue;
         _go.Text = "Stop";
         _browse.Enabled = false; _folder.Enabled = false;
         _ = Task.Run(() =>
@@ -213,7 +226,7 @@ sealed class MainForm : Form
             ? $"Stopped. Copied {copied} files this time. Click Transfer all to continue later."
             : $"Done ✔ Copied {copied} files ({Fmt(bytes)}) in {clock.Elapsed:mm\\:ss}." + (failed > 0 ? $" {failed} skipped – see log." : "");
         Log(summary);
-        Ui(() => _status.Text = summary);
+        Ui(() => { _status.Text = summary; _status.ForeColor = _cancel ? Color.DarkOrange : Color.ForestGreen; });
     }
 
     /// Returns null on success or the phone's error message. Throws on connection problems.
