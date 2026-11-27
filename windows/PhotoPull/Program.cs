@@ -35,7 +35,7 @@ sealed class MainForm : Form
     readonly Button _open = Flat("Open folder", 110);
     static readonly string PrefsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhotoPull", "folder.txt");
     readonly Button _go = new() { Text = "Transfer all", Dock = DockStyle.Top, Height = 48, Font = new Font("Segoe UI Semibold", 12f), FlatStyle = FlatStyle.Flat, BackColor = Accent, ForeColor = Color.White, Cursor = Cursors.Hand };
-    readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 10, Style = ProgressBarStyle.Continuous };
+    readonly DarkBar _bar = new() { Dock = DockStyle.Top, Height = 10 };
     readonly Label _progress = new() { AutoSize = false, Dock = DockStyle.Top, Height = 30, ForeColor = Color.FromArgb(160, 160, 160), TextAlign = ContentAlignment.MiddleLeft, Text = "Nothing copied yet." };
     readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Cascadia Mono", 9f), BorderStyle = BorderStyle.None, BackColor = Card, ForeColor = Color.FromArgb(200, 200, 200) };
 
@@ -53,6 +53,15 @@ sealed class MainForm : Form
         base.OnHandleCreated(e);
         int on = 1;
         DwmSetWindowAttribute(Handle, 20, ref on, 4);   // dark title bar
+    }
+
+    [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int SetWindowTheme(IntPtr hwnd, string? app, string? id);
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        SetWindowTheme(_log.Handle, "DarkMode_Explorer", null);   // dark scrollbar
     }
 
     static Panel Gap(int h) => new() { Dock = DockStyle.Top, Height = h };
@@ -354,5 +363,21 @@ sealed class MainForm : Form
     {
         if (IsDisposed) return;
         try { if (InvokeRequired) BeginInvoke(a); else a(); } catch (ObjectDisposedException) { } catch (InvalidOperationException) { }
+    }
+}
+
+/// Flat dark progress bar (the Windows one is always light).
+sealed class DarkBar : Control
+{
+    int _max = 100, _value;
+    public DarkBar() { DoubleBuffered = true; SetStyle(ControlStyles.ResizeRedraw, true); }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public int Maximum { get => _max; set { _max = Math.Max(1, value); Invalidate(); } }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)] public int Value { get => _value; set { _value = Math.Clamp(value, 0, _max); Invalidate(); } }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Color.FromArgb(62, 62, 62));
+        int w = (int)(Width * (double)_value / _max);
+        using var fill = new SolidBrush(Color.FromArgb(0, 120, 212));
+        if (w > 0) e.Graphics.FillRectangle(fill, 0, 0, w, Height);
     }
 }
