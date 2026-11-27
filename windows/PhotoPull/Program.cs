@@ -299,8 +299,7 @@ sealed class MainForm : Form
     static string? Download(NetworkStream s, Item item, string dest, ref long bytes)
     {
         var when = DateTimeOffset.FromUnixTimeSeconds(item.Date).LocalDateTime;
-        var dir = Path.Combine(dest, when.ToString("yyyy-MM"));
-        Directory.CreateDirectory(dir);
+        var dir = dest;   // everything in one folder; same names become "IMG_0001 (1).HEIC"
         // Several workers save at once and iPhones reuse names (IMG_0001.HEIC), so claim the name under a lock.
         string? path;
         lock (Reserved)
@@ -315,7 +314,7 @@ sealed class MainForm : Form
 
     static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase);
 
-    /// Some library items have no file name; saving those as "" would target the month folder itself.
+    /// Some library items have no file name; saving those as "" would target the folder itself.
     static string FileName(Item item, DateTime when)
     {
         var name = Safe(item.Name ?? "").Trim().TrimEnd('.', ' ');
