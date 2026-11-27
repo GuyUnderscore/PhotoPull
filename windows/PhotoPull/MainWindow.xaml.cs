@@ -26,7 +26,7 @@ public partial class MainWindow : Window
     {
         var accent = Mix(SystemAccent(), Colors.White, 0.45);   // same as WebCast's dark theme
         Application.Current.Resources["AccentBrush"] = Frozen(accent);
-        GlassCard.LiquidEnabled = true;
+        GlassCard.LiquidEnabled = false;   // flat Windows 11 cards, no glass sheen
 
         InitializeComponent();
         SourceInitialized += (_, _) => ApplyBackdrop();
