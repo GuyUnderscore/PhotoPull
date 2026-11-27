@@ -26,24 +26,34 @@ sealed class MainForm : Form
     const string ManifestName = ".photopull-done.txt";
 
     static readonly Color Accent = Color.FromArgb(0, 103, 192);
-    static readonly Color Page = Color.FromArgb(243, 243, 243);
-    static readonly Color Card = Color.White;
+    static readonly Color Page = Color.FromArgb(32, 32, 32);
+    static readonly Color Card = Color.FromArgb(44, 44, 44);
 
     readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Top, Height = 34, Font = new Font("Segoe UI Semibold", 12f), TextAlign = ContentAlignment.MiddleLeft };
-    readonly TextBox _folder = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10.5f) };
+    readonly TextBox _folder = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(58, 58, 58), ForeColor = Color.White };
     readonly Button _browse = Flat("Change…", 100);
     readonly Button _open = Flat("Open folder", 110);
     static readonly string PrefsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhotoPull", "folder.txt");
     readonly Button _go = new() { Text = "Transfer all", Dock = DockStyle.Top, Height = 48, Font = new Font("Segoe UI Semibold", 12f), FlatStyle = FlatStyle.Flat, BackColor = Accent, ForeColor = Color.White, Cursor = Cursors.Hand };
     readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 10, Style = ProgressBarStyle.Continuous };
-    readonly Label _progress = new() { AutoSize = false, Dock = DockStyle.Top, Height = 30, ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft, Text = "Nothing copied yet." };
-    readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Cascadia Mono", 9f), BorderStyle = BorderStyle.None, BackColor = Card, ForeColor = Color.FromArgb(60, 60, 60) };
+    readonly Label _progress = new() { AutoSize = false, Dock = DockStyle.Top, Height = 30, ForeColor = Color.FromArgb(160, 160, 160), TextAlign = ContentAlignment.MiddleLeft, Text = "Nothing copied yet." };
+    readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Cascadia Mono", 9f), BorderStyle = BorderStyle.None, BackColor = Card, ForeColor = Color.FromArgb(200, 200, 200) };
 
     static Button Flat(string text, int width) => new()
     {
-        Text = text, Dock = DockStyle.Right, Width = width, FlatStyle = FlatStyle.Flat, BackColor = Color.White, Cursor = Cursors.Hand,
-        FlatAppearance = { BorderColor = Color.FromArgb(200, 200, 200) },
+        Text = text, Dock = DockStyle.Right, Width = width, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(62, 62, 62), ForeColor = Color.White, Cursor = Cursors.Hand,
+        FlatAppearance = { BorderColor = Color.FromArgb(85, 85, 85) },
     };
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int on = 1;
+        DwmSetWindowAttribute(Handle, 20, ref on, 4);   // dark title bar
+    }
 
     static Panel Gap(int h) => new() { Dock = DockStyle.Top, Height = h };
     readonly System.Windows.Forms.Timer _poll = new() { Interval = 2000 };
@@ -59,14 +69,15 @@ sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10f);
         BackColor = Page;
+        ForeColor = Color.FromArgb(235, 235, 235);
         _go.FlatAppearance.BorderSize = 0;
 
         _folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "iPhone");
         try { if (File.Exists(PrefsFile)) _folder.Text = File.ReadAllText(PrefsFile).Trim(); } catch { }
 
         // Header band
-        var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Accent, Padding = new Padding(22, 12, 22, 10) };
-        header.Controls.Add(new Label { Text = "Copy every photo and video from your iPhone over the USB cable — originals, no iCloud.", Dock = DockStyle.Top, Height = 22, ForeColor = Color.FromArgb(220, 235, 255) });
+        var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Color.FromArgb(25, 25, 25), Padding = new Padding(22, 12, 22, 10) };
+        header.Controls.Add(new Label { Text = "Copy every photo and video from your iPhone over the USB cable — originals, no iCloud.", Dock = DockStyle.Top, Height = 22, ForeColor = Color.FromArgb(160, 160, 160) });
         header.Controls.Add(new Label { Text = "📷  PhotoPull", Dock = DockStyle.Top, Height = 34, Font = new Font("Segoe UI Semibold", 17f), ForeColor = Color.White });
 
         // Main card: status, folder, button, progress
@@ -76,7 +87,7 @@ sealed class MainForm : Form
         folderRow.Controls.Add(Gap(0));
         folderRow.Controls.Add(_browse);
         folderRow.Controls.Add(_open);
-        var folderLabel = new Label { Text = "Save to", Dock = DockStyle.Top, Height = 24, ForeColor = Color.DimGray };
+        var folderLabel = new Label { Text = "Save to", Dock = DockStyle.Top, Height = 24, ForeColor = Color.FromArgb(160, 160, 160) };
         card.Controls.Add(_progress);
         card.Controls.Add(_bar);
         card.Controls.Add(Gap(14));
@@ -90,7 +101,7 @@ sealed class MainForm : Form
         // Log card
         var logCard = new Panel { Dock = DockStyle.Fill, BackColor = Card, Padding = new Padding(20, 6, 8, 10) };
         logCard.Controls.Add(_log);
-        logCard.Controls.Add(new Label { Text = "Activity", Dock = DockStyle.Top, Height = 24, ForeColor = Color.DimGray });
+        logCard.Controls.Add(new Label { Text = "Activity", Dock = DockStyle.Top, Height = 24, ForeColor = Color.FromArgb(160, 160, 160) });
 
         var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
         body.Controls.Add(logCard);
@@ -144,7 +155,7 @@ sealed class MainForm : Form
         {
             text = "Apple's device service isn't running. Install Apple Devices or iTunes, then reopen this app.";
         }
-        var color = text.Contains('✔') ? Color.ForestGreen : text.StartsWith("iPhone found") ? Color.DarkOrange : Color.Firebrick;
+        var color = text.Contains('✔') ? Color.FromArgb(108, 203, 95) : text.StartsWith("iPhone found") ? Color.FromArgb(252, 185, 0) : Color.FromArgb(255, 99, 97);
         if (!_busy) Ui(() => { _status.Text = "●  " + text; _status.ForeColor = color; });
     }
 
@@ -156,7 +167,7 @@ sealed class MainForm : Form
         if (dest.Length == 0) { MessageBox.Show(this, "Choose a folder first."); return; }
         try { Directory.CreateDirectory(Path.GetDirectoryName(PrefsFile)!); File.WriteAllText(PrefsFile, dest); } catch { }
         _busy = true; _cancel = false;
-        _status.ForeColor = Color.RoyalBlue;
+        _status.ForeColor = Color.FromArgb(96, 205, 255);
         _go.Text = "Stop";
         _go.BackColor = Color.Firebrick;
         _browse.Enabled = false; _folder.Enabled = false;
@@ -261,7 +272,7 @@ sealed class MainForm : Form
             ? $"Stopped. Copied {copied} files this time. Click Transfer all to continue later."
             : $"Done ✔ Copied {copied} files ({Fmt(bytes)}) in {clock.Elapsed:mm\\:ss}." + (failed > 0 ? $" {failed} skipped – see log." : "");
         Log(summary);
-        Ui(() => { _status.Text = summary; _status.ForeColor = _cancel ? Color.DarkOrange : Color.ForestGreen; });
+        Ui(() => { _status.Text = summary; _status.ForeColor = _cancel ? Color.FromArgb(252, 185, 0) : Color.FromArgb(108, 203, 95); });
     }
 
     /// Returns null on success or the phone's error message. Throws on connection problems.
