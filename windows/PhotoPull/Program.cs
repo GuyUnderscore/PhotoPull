@@ -25,15 +25,27 @@ sealed class MainForm : Form
     const int Workers = 4;
     const string ManifestName = ".photopull-done.txt";
 
-    readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Top, Height = 40, Font = new Font("Segoe UI", 12f, FontStyle.Bold), Padding = new Padding(0, 8, 0, 0) };
-    readonly TextBox _folder = new() { Dock = DockStyle.Fill };
-    readonly Button _browse = new() { Text = "Choose folder…", Dock = DockStyle.Right, Width = 130 };
-    readonly Button _open = new() { Text = "Open folder", Dock = DockStyle.Right, Width = 110 };
+    static readonly Color Accent = Color.FromArgb(0, 103, 192);
+    static readonly Color Page = Color.FromArgb(243, 243, 243);
+    static readonly Color Card = Color.White;
+
+    readonly Label _status = new() { AutoSize = false, Dock = DockStyle.Top, Height = 34, Font = new Font("Segoe UI Semibold", 12f), TextAlign = ContentAlignment.MiddleLeft };
+    readonly TextBox _folder = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10.5f) };
+    readonly Button _browse = Flat("Change…", 100);
+    readonly Button _open = Flat("Open folder", 110);
     static readonly string PrefsFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhotoPull", "folder.txt");
-    readonly Button _go = new() { Text = "Transfer all", Dock = DockStyle.Top, Height = 44, Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
-    readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 24 };
-    readonly Label _progress = new() { AutoSize = false, Dock = DockStyle.Top, Height = 28 };
-    readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9f) };
+    readonly Button _go = new() { Text = "Transfer all", Dock = DockStyle.Top, Height = 48, Font = new Font("Segoe UI Semibold", 12f), FlatStyle = FlatStyle.Flat, BackColor = Accent, ForeColor = Color.White, Cursor = Cursors.Hand };
+    readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 10, Style = ProgressBarStyle.Continuous };
+    readonly Label _progress = new() { AutoSize = false, Dock = DockStyle.Top, Height = 30, ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft, Text = "Nothing copied yet." };
+    readonly TextBox _log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Cascadia Mono", 9f), BorderStyle = BorderStyle.None, BackColor = Card, ForeColor = Color.FromArgb(60, 60, 60) };
+
+    static Button Flat(string text, int width) => new()
+    {
+        Text = text, Dock = DockStyle.Right, Width = width, FlatStyle = FlatStyle.Flat, BackColor = Color.White, Cursor = Cursors.Hand,
+        FlatAppearance = { BorderColor = Color.FromArgb(200, 200, 200) },
+    };
+
+    static Panel Gap(int h) => new() { Dock = DockStyle.Top, Height = h };
     readonly System.Windows.Forms.Timer _poll = new() { Interval = 2000 };
 
     volatile bool _busy;
@@ -41,31 +53,53 @@ sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "PhotoPull – iPhone photos over USB";
-        Width = 720; Height = 520;
+        Text = "PhotoPull";
+        Width = 760; Height = 600;
+        MinimumSize = new Size(560, 480);
+        StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10f);
-        Padding = new Padding(12);
+        BackColor = Page;
+        _go.FlatAppearance.BorderSize = 0;
 
         _folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "iPhone");
         try { if (File.Exists(PrefsFile)) _folder.Text = File.ReadAllText(PrefsFile).Trim(); } catch { }
+
+        // Header band
+        var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Accent, Padding = new Padding(22, 12, 22, 10) };
+        header.Controls.Add(new Label { Text = "Copy every photo and video from your iPhone over the USB cable — originals, no iCloud.", Dock = DockStyle.Top, Height = 22, ForeColor = Color.FromArgb(220, 235, 255) });
+        header.Controls.Add(new Label { Text = "📷  PhotoPull", Dock = DockStyle.Top, Height = 34, Font = new Font("Segoe UI Semibold", 17f), ForeColor = Color.White });
+
+        // Main card: status, folder, button, progress
+        var card = new Panel { Dock = DockStyle.Top, Height = 236, BackColor = Card, Padding = new Padding(20, 14, 20, 10) };
         var folderRow = new Panel { Dock = DockStyle.Top, Height = 30 };
         folderRow.Controls.Add(_folder);
+        folderRow.Controls.Add(Gap(0));
         folderRow.Controls.Add(_browse);
         folderRow.Controls.Add(_open);
-        var folderLabel = new Label { Text = "Save photos to:", Dock = DockStyle.Top, Height = 22 };
-        var gap1 = new Panel { Dock = DockStyle.Top, Height = 10 };
-        var gap2 = new Panel { Dock = DockStyle.Top, Height = 10 };
+        var folderLabel = new Label { Text = "Save to", Dock = DockStyle.Top, Height = 24, ForeColor = Color.DimGray };
+        card.Controls.Add(_progress);
+        card.Controls.Add(_bar);
+        card.Controls.Add(Gap(14));
+        card.Controls.Add(_go);
+        card.Controls.Add(Gap(16));
+        card.Controls.Add(folderRow);
+        card.Controls.Add(folderLabel);
+        card.Controls.Add(Gap(6));
+        card.Controls.Add(_status);
+
+        // Log card
+        var logCard = new Panel { Dock = DockStyle.Fill, BackColor = Card, Padding = new Padding(20, 6, 8, 10) };
+        logCard.Controls.Add(_log);
+        logCard.Controls.Add(new Label { Text = "Activity", Dock = DockStyle.Top, Height = 24, ForeColor = Color.DimGray });
+
+        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
+        body.Controls.Add(logCard);
+        body.Controls.Add(Gap(12));
+        body.Controls.Add(card);
 
         // Docked controls stack in reverse order of adding.
-        Controls.Add(_log);
-        Controls.Add(_progress);
-        Controls.Add(_bar);
-        Controls.Add(gap2);
-        Controls.Add(_go);
-        Controls.Add(gap1);
-        Controls.Add(folderRow);
-        Controls.Add(folderLabel);
-        Controls.Add(_status);
+        Controls.Add(body);
+        Controls.Add(header);
 
         _browse.Click += (_, _) =>
         {
@@ -111,7 +145,7 @@ sealed class MainForm : Form
             text = "Apple's device service isn't running. Install Apple Devices or iTunes, then reopen this app.";
         }
         var color = text.Contains('✔') ? Color.ForestGreen : text.StartsWith("iPhone found") ? Color.DarkOrange : Color.Firebrick;
-        if (!_busy) Ui(() => { _status.Text = text; _status.ForeColor = color; });
+        if (!_busy) Ui(() => { _status.Text = "●  " + text; _status.ForeColor = color; });
     }
 
     // ---------- transfer ----------
@@ -124,6 +158,7 @@ sealed class MainForm : Form
         _busy = true; _cancel = false;
         _status.ForeColor = Color.RoyalBlue;
         _go.Text = "Stop";
+        _go.BackColor = Color.Firebrick;
         _browse.Enabled = false; _folder.Enabled = false;
         _ = Task.Run(() =>
         {
@@ -132,7 +167,7 @@ sealed class MainForm : Form
             finally
             {
                 _busy = false;
-                Ui(() => { _go.Text = "Transfer all"; _go.Enabled = true; _browse.Enabled = true; _folder.Enabled = true; });
+                Ui(() => { _go.Text = "Transfer all"; _go.BackColor = Accent; _go.Enabled = true; _browse.Enabled = true; _folder.Enabled = true; });
             }
         });
     }
