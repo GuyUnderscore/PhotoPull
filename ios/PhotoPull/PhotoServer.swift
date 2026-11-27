@@ -55,6 +55,19 @@ final class PhotoServer: ObservableObject {
         }
     }
 
+    /// Launch argument for screenshots only (`-demo waiting` or `-demo sending`): fake numbers, no server.
+    func applyDemoIfRequested() {
+        guard let demo = UserDefaults.standard.string(forKey: "demo") else { return }
+        running = true
+        libraryCount = 16450
+        if demo == "sending" {
+            sentFiles = 2381
+            sentBytes = 23_700_000_000
+            currentFile = "IMG_4821.HEIC"
+            connections = 4
+        }
+    }
+
     func restartIfNeeded() {
         guard started, !running else { return }   // the old accept loop has ended, so its socket is free to close
         startListening()

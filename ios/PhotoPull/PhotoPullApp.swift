@@ -46,7 +46,10 @@ struct ContentView: View {
             }
             .scrollIndicators(.hidden)
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            server.applyDemoIfRequested()
+        }
         .onChange(of: phase) { _, newPhase in
             guard newPhase == .active else { return }
             UIApplication.shared.isIdleTimerDisabled = true   // iOS can reset this while we're in the background

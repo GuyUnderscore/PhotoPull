@@ -1,0 +1,55 @@
+name: iOS screenshots
+
+on:
+  workflow_dispatch:
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project PhotoPull.xcodeproj -scheme PhotoPull -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+      - name: Take screenshots
+        run: |
+          DEV=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          ios = sorted((k for k in d if 'iOS' in k), key=lambda k: [int(x) for x in k.split('iOS-')[1].split('-')])
+          for k in reversed(ios):
+              phones = [x for x in d[k] if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+              if phones:
+                  print(phones[-1]['udid']); break
+          ")
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl status_bar "$DEV" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl install "$DEV" ios/build/Build/Products/Release-iphonesimulator/PhotoPull.app
+          mkdir -p shots
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$DEV" com.photopull.app 2>/dev/null || true
+            xcrun simctl launch "$DEV" com.photopull.app "$@"
+            sleep 5
+            xcrun simctl io "$DEV" screenshot "shots/$name.png"
+          }
+          shot 1-start
+          shot 2-waiting -demo waiting
+          shot 3-sending -demo sending
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-screenshots
+          path: shots/*.png
