@@ -1,0 +1,30 @@
+name: PhotoPull
+options:
+  bundleIdPrefix: com.photopull
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  PhotoPull:
+    type: application
+    platform: iOS
+    sources: [PhotoPull]
+    info:
+      path: PhotoPull/Info.plist
+      properties:
+        CFBundleDisplayName: PhotoPull
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSPhotoLibraryUsageDescription: PhotoPull sends your photos and videos to your PC over the USB cable.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.photopull.app
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
