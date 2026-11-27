@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
 final class PhotoServer: ObservableObject {
     static let port: UInt16 = 47830
 
-    @Published var status = "Tap Start, then open PhotoPull on your PC."
+    @Published var status = "Tap Start to share your library with your PC."
     @Published var running = false
     @Published var libraryCount = -1
     @Published var sentFiles = 0
