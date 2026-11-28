@@ -45,9 +45,11 @@ jobs:
             sleep 5
             xcrun simctl io "$DEV" screenshot "shots/$name.png"
           }
-          shot 1-start
-          shot 2-waiting -demo waiting
-          shot 3-sending -demo sending
+          shot 0-intro-1 -onboarded NO -onboardingPage 0
+          shot 0-intro-4 -onboarded NO -onboardingPage 3
+          shot 1-start -onboarded YES
+          shot 2-waiting -onboarded YES -demo waiting
+          shot 3-sending -onboarded YES -demo sending
 
       - uses: actions/upload-artifact@v4
         with:

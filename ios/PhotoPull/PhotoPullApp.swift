@@ -8,7 +8,7 @@ struct PhotoPullApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environmentObject(server)
                 .environmentObject(drive)
                 .preferredColorScheme(.dark)
@@ -17,7 +17,23 @@ struct PhotoPullApp: App {
     }
 }
 
+/// Shows the intro on first launch, then the main screen.
+struct RootView: View {
+    @AppStorage("onboarded") private var onboarded = false
+
+    var body: some View {
+        Group {
+            if onboarded {
+                ContentView().transition(.opacity)
+            } else {
+                OnboardingView { withAnimation(.smooth) { onboarded = true } }.transition(.opacity)
+            }
+        }
+    }
+}
+
 struct ContentView: View {
+    @AppStorage("onboarded") private var onboarded = true
     @EnvironmentObject var server: PhotoServer
     @EnvironmentObject var drive: DriveCopier
     @Environment(\.scenePhase) private var phase
@@ -259,9 +275,15 @@ struct ContentView: View {
     }
 
     private var footer: some View {
-        Label("Copies only. Nothing is deleted from your iPhone, and nothing goes through iCloud.", systemImage: "lock.shield")
-            .font(.footnote)
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.top, 4)
+        VStack(spacing: 14) {
+            Label("Copies only. Nothing is deleted from your iPhone, and nothing goes through iCloud.", systemImage: "lock.shield")
+                .font(.footnote)
+                .foregroundStyle(Theme.secondaryText)
+            if !busy {
+                Button("Show intro") { withAnimation(.smooth) { onboarded = false } }
+                    .font(.footnote.weight(.semibold))
+            }
+        }
+        .padding(.top, 4)
     }
 }
