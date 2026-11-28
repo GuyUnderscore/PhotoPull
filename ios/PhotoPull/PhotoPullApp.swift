@@ -1,13 +1,16 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main
 struct PhotoPullApp: App {
     @StateObject private var server = PhotoServer()
+    @StateObject private var drive = DriveCopier()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(server)
+                .environmentObject(drive)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }
@@ -16,9 +19,13 @@ struct PhotoPullApp: App {
 
 struct ContentView: View {
     @EnvironmentObject var server: PhotoServer
+    @EnvironmentObject var drive: DriveCopier
     @Environment(\.scenePhase) private var phase
+    @State private var pickingFolder = false
 
     private var sending: Bool { server.running && !server.currentFile.isEmpty }
+    private var driveMode: Bool { drive.running || drive.finished }
+    private var busy: Bool { sending || drive.running }
 
     var body: some View {
         ZStack {
@@ -28,14 +35,12 @@ struct ContentView: View {
                 VStack(spacing: 20) {
                     header
                     hero
-                    if server.running {
-                        stats
+                    if driveMode {
+                        driveSection
+                    } else if server.running {
+                        pcSection
                     } else {
-                        steps
-                        Button { server.start() } label: {
-                            Text("Start").frame(maxWidth: .infinity)
-                        }
-                        .primaryButton()
+                        choices
                     }
                     footer
                 }
@@ -45,6 +50,9 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
+        }
+        .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { drive.start(folder: url) }
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
@@ -57,6 +65,7 @@ struct ContentView: View {
         }
         .animation(.smooth, value: server.running)
         .animation(.smooth, value: sending)
+        .animation(.smooth, value: driveMode)
     }
 
     // MARK: - Header
@@ -65,7 +74,7 @@ struct ContentView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("PhotoPull").font(.largeTitle.bold())
-                Text("Your photos, copied to your PC").font(.subheadline).foregroundStyle(Theme.secondaryText)
+                Text("Your photos, copied safely").font(.subheadline).foregroundStyle(Theme.secondaryText)
             }
             Spacer()
             statusPill
@@ -75,8 +84,9 @@ struct ContentView: View {
 
     private var statusPill: some View {
         let (color, label): (Color, String) =
-            !server.running ? (Theme.secondaryText, "Off") :
-            sending ? (Theme.green, "Sending") : (Theme.accent, "Ready")
+            drive.running ? (Theme.green, "Copying") :
+            sending ? (Theme.green, "Sending") :
+            server.running ? (Theme.accent, "Ready") : (Theme.secondaryText, "Idle")
         return HStack(spacing: 6) {
             Circle().fill(color).frame(width: 8, height: 8)
             Text(label).font(.footnote.weight(.semibold))
@@ -88,35 +98,20 @@ struct ContentView: View {
 
     // MARK: - Hero
 
-    private var heroIcon: String {
-        if !server.running { return "photo.on.rectangle.angled" }
-        return sending ? "arrow.up.circle.fill" : "cable.connector"
-    }
-
-    private var heroTitle: String {
-        if !server.running { return "Ready when you are" }
-        return sending ? "Sending to your PC" : "Waiting for your PC"
-    }
-
-    private var heroSubtitle: String {
-        if !server.running { return server.status }
-        if sending { return "Keep this app open until your PC says it's done." }
-        return server.status.hasPrefix("Only") ? server.status : "On your PC, open PhotoPull and click Transfer all."
-    }
-
     private var hero: some View {
-        ZStack {
-            RippleView(active: sending)
-                .frame(height: 250)
-                .opacity(server.running ? 1 : 0.45)
+        let (icon, title, subtitle) = heroText
+        return ZStack {
+            RippleView(active: busy)
+                .frame(height: 230)
+                .opacity(busy || server.running ? 1 : 0.45)
             VStack(spacing: 10) {
-                Image(systemName: heroIcon)
+                Image(systemName: icon)
                     .font(.system(size: 42, weight: .medium))
-                    .foregroundStyle(sending ? Theme.green : .white)
-                    .symbolEffect(.pulse, isActive: sending)
+                    .foregroundStyle(busy ? Theme.green : .white)
+                    .symbolEffect(.pulse, isActive: busy)
                     .contentTransition(.symbolEffect(.replace))
-                Text(heroTitle).font(.title2.bold())
-                Text(heroSubtitle)
+                Text(title).font(.title2.bold())
+                Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -125,30 +120,115 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - While running
+    private var heroText: (String, String, String) {
+        if drive.running {
+            return ("externaldrive.fill", "Copying to your drive", "Keep PhotoPull open until it's done. Don't unplug the drive.")
+        }
+        if drive.finished {
+            return ("checkmark.circle.fill", "Drive copy finished", drive.message)
+        }
+        if server.running {
+            if sending { return ("arrow.up.circle.fill", "Sending to your PC", "Keep this app open until your PC says it's done.") }
+            return ("cable.connector", "Waiting for your PC",
+                    server.status.hasPrefix("Only") ? server.status : "On your PC, open PhotoPull and click Transfer all.")
+        }
+        if !drive.message.isEmpty { return ("exclamationmark.triangle", "Couldn't start", drive.message) }
+        if server.status.hasPrefix("Photos access") { return ("exclamationmark.triangle", "Photos access needed", server.status) }
+        return ("photo.on.rectangle.angled", "Copy your photos", "Pick where they should go. Your iPhone keeps everything.")
+    }
 
-    private var stats: some View {
+    // MARK: - Choices
+
+    private var choices: some View {
+        VStack(spacing: 14) {
+            choice(icon: "desktopcomputer", title: "To your PC",
+                   detail: "Plug into your Windows PC with a USB cable, then click Transfer all in PhotoPull for Windows.",
+                   button: "Start") { server.start() }
+            choice(icon: "externaldrive", title: "To a drive",
+                   detail: "Plug a USB drive or SSD into this iPhone and pick a folder on it. No PC needed.",
+                   button: "Choose drive…") { pickingFolder = true }
+        }
+    }
+
+    private func choice(icon: String, title: String, detail: String, button: String, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: icon)
+                    .font(.title2)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline)
+                    Text(detail).font(.subheadline).foregroundStyle(Theme.secondaryText)
+                }
+                Spacer(minLength: 0)
+            }
+            Button(action: action) { Text(button).frame(maxWidth: .infinity) }
+                .primaryButton()
+        }
+        .card()
+    }
+
+    // MARK: - PC mode
+
+    private var pcSection: some View {
         VStack(spacing: 12) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: grid, spacing: 12) {
                 stat("Library", server.libraryCount >= 0 ? server.libraryCount.formatted() : "—", "photo.stack")
                 stat("Sent", server.sentFiles.formatted(), "checkmark.circle")
                 stat("Data", ByteCountFormatter.string(fromByteCount: server.sentBytes, countStyle: .file), "internaldrive")
                 stat("Connection", sending ? "USB · active" : "USB · idle", "cable.connector.horizontal")
             }
-            if !server.currentFile.isEmpty {
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text(server.currentFile)
-                        .font(.footnote.monospaced())
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 0)
+            if !server.currentFile.isEmpty { nowCard(server.currentFile) }
+        }
+    }
+
+    // MARK: - Drive mode
+
+    private var driveSection: some View {
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label(drive.folderName, systemImage: "folder").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    Text(drive.total > 0 ? "\(Int(100 * Double(drive.done) / Double(drive.total)))%" : "")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(Theme.secondaryText)
                 }
-                .foregroundStyle(Theme.secondaryText)
-                .card(padding: 14)
+                ProgressView(value: Double(drive.done), total: Double(max(drive.total, 1)))
+                if drive.running && !drive.message.isEmpty {
+                    Text(drive.message).font(.footnote).foregroundStyle(Theme.secondaryText)
+                }
+            }
+            .card()
+
+            LazyVGrid(columns: grid, spacing: 12) {
+                stat("Copied", "\(drive.done.formatted()) / \(drive.total.formatted())", "checkmark.circle")
+                stat("Data", ByteCountFormatter.string(fromByteCount: drive.bytes, countStyle: .file), "internaldrive")
+                stat("Speed", speedText, "speedometer")
+                stat("Problems", drive.failed.formatted(), "exclamationmark.triangle")
+            }
+            if !drive.current.isEmpty { nowCard(drive.current) }
+
+            if drive.running {
+                Button { drive.stop() } label: { Text("Stop").frame(maxWidth: .infinity) }
+                    .secondaryButton()
+            } else {
+                Button { drive.finished = false; drive.message = "" } label: { Text("Done").frame(maxWidth: .infinity) }
+                    .primaryButton()
             }
         }
     }
+
+    private var speedText: String {
+        let secs = drive.elapsed
+        guard secs > 1, drive.bytes > 0 else { return "—" }
+        return ByteCountFormatter.string(fromByteCount: Int64(Double(drive.bytes) / secs), countStyle: .file) + "/s"
+    }
+
+    // MARK: - Pieces
+
+    private var grid: [GridItem] { [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)] }
 
     private func stat(_ label: String, _ value: String, _ icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -159,34 +239,23 @@ struct ContentView: View {
                 .font(.title3.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 14)
     }
 
-    // MARK: - Before starting
-
-    private var steps: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            step(1, "Plug your iPhone into your PC with a USB cable. Tap Trust if asked.")
-            step(2, "Tap Start below and allow access to all photos.")
-            step(3, "On your PC, open PhotoPull and click Transfer all.")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-
-    private func step(_ n: Int, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(n)")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background(Theme.accent, in: Circle())
-            Text(text).font(.subheadline)
+    private func nowCard(_ file: String) -> some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text(file)
+                .font(.footnote.monospaced())
+                .lineLimit(1)
+                .truncationMode(.middle)
             Spacer(minLength: 0)
         }
+        .foregroundStyle(Theme.secondaryText)
+        .card(padding: 14)
     }
 
     private var footer: some View {

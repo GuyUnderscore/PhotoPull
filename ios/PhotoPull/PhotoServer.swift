@@ -29,12 +29,6 @@ final class PhotoServer: ObservableObject {
     private var assets: [String: PHAsset] = [:]
     private let lock = NSLock()
 
-    /// Original files only, plus the edited version when a photo or video was edited.
-    private static let wanted: [PHAssetResourceType] = [
-        .photo, .video, .pairedVideo, .alternatePhoto, .fullSizePhoto, .fullSizeVideo, .fullSizePairedVideo,
-    ]
-    private static let edited: [PHAssetResourceType] = [.fullSizePhoto, .fullSizeVideo, .fullSizePairedVideo]
-
     // MARK: - Start / stop
 
     func start() {
@@ -151,42 +145,14 @@ final class PhotoServer: ObservableObject {
     }
 
     private func sendList(_ c: Int32) -> Bool {
-        let options = PHFetchOptions()
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
-        options.includeAssetSourceTypes = [.typeUserLibrary, .typeiTunesSynced]
-        let result = PHAsset.fetchAssets(with: options)
-
-        var items: [[String: Any]] = []
-        var map: [String: PHAsset] = [:]
-        result.enumerateObjects { asset, _, _ in
-            map[asset.localIdentifier] = asset
-            let resources = PHAssetResource.assetResources(for: asset)
-            let main = resources.first { $0.type == .photo || $0.type == .video }?.originalFilename ?? "IMG"
-            let stem = (main as NSString).deletingPathExtension
-            let date = Int64((asset.creationDate ?? Date()).timeIntervalSince1970)
-            for (i, r) in resources.enumerated() where Self.wanted.contains(r.type) {
-                var name = r.originalFilename
-                if Self.edited.contains(r.type) {
-                    name = stem + "_edited." + (r.originalFilename as NSString).pathExtension
-                }
-                // Some items have no file name or extension; build one so the PC can save and open it.
-                let ext = (name as NSString).pathExtension
-                if ext.isEmpty || (name as NSString).deletingPathExtension.isEmpty {
-                    let guessed = UTType(r.uniformTypeIdentifier)?.preferredFilenameExtension ?? "dat"
-                    let base = (name as NSString).deletingPathExtension
-                    name = (base.isEmpty ? "IMG_\(date)_\(i)" : base) + "." + (ext.isEmpty ? guessed : ext)
-                }
-                var size: Int64 = 0
-                if r.responds(to: Selector(("fileSize"))), let n = r.value(forKey: "fileSize") as? NSNumber {
-                    size = n.int64Value
-                }
-                items.append(["id": asset.localIdentifier, "r": i, "name": name, "date": date, "size": size])
-            }
-        }
-        lock.lock(); assets = map; lock.unlock()
-        let count = result.count
+        let library = Library.load()
+        lock.lock(); assets = library.assets; lock.unlock()
+        let count = library.count
         DispatchQueue.main.async { self.libraryCount = count }
 
+        let items: [[String: Any]] = library.entries.map {
+            ["id": $0.id, "r": $0.index, "name": $0.name, "date": $0.date, "size": $0.size]
+        }
         guard let json = try? JSONSerialization.data(withJSONObject: items) else { return false }
         return writeU32(c, UInt32(json.count)) && writeData(c, json)
     }
